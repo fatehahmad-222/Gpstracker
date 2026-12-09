@@ -11,7 +11,11 @@ export async function GET() {
   let admin;
   try {
     admin = adminClient();
-  } catch {
+  } catch (error) {
+    console.error(
+      "[mobile/bootstrap] admin client unavailable:",
+      error instanceof Error ? error.message : error
+    );
     return serverError("The mobile API is not configured on this server");
   }
 
@@ -27,6 +31,12 @@ export async function GET() {
 
     return ok(data);
   } catch (error) {
+    console.error("[mobile/bootstrap] failed", {
+      userId: ctx.user?.id,
+      profileId: ctx.profile?.id,
+      role: ctx.role,
+      message: error instanceof Error ? error.message : String(error),
+    });
     return dbErrorResponse(error, "Could not load app bootstrap");
   }
 }

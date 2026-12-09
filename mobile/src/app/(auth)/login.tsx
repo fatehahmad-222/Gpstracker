@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { AlertCircle, ArrowRight, LockKeyhole, Mail } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -20,11 +20,15 @@ import { useAuth } from "@/providers/auth-provider";
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, session } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (session) router.replace("/");
+  }, [session, router]);
 
   const submit = async () => {
     if (!email.trim() || !password) {
@@ -35,7 +39,6 @@ export default function LoginScreen() {
     setError(null);
     try {
       await signIn(email, password);
-      router.replace("/");
     } catch (err) {
       const message = (err as Error)?.message || "Could not sign in";
       setError(

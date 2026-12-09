@@ -112,10 +112,12 @@ export function ErrorState({
   title = "Could not load this",
   message,
   onRetry,
+  action,
 }: {
   title?: string;
   message?: string;
   onRetry?: () => void;
+  action?: ReactNode;
 }) {
   return (
     <View className="items-center justify-center px-6 py-16">
@@ -128,6 +130,7 @@ export function ErrorState({
           Try again
         </Button>
       ) : null}
+      {action ? <View className="mt-3">{action}</View> : null}
     </View>
   );
 }
