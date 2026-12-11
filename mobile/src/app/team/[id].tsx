@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   BriefcaseBusiness,
   CalendarClock,
@@ -8,8 +8,9 @@ import {
   Phone,
   ShieldCheck,
   ShieldOff,
+  Trash2,
 } from "lucide-react-native";
-import { Linking, View } from "react-native";
+import { Alert, Linking, View } from "react-native";
 
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -17,9 +18,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AppText } from "@/components/ui/app-text";
 import { ErrorState, LoadingState, PageHeader, ScreenScroll } from "@/components/ui/screen";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, errorMessage } from "@/lib/api";
 import { formatDate, shiftWindow } from "@/lib/format";
 import type { TeamMember } from "@/lib/types";
+import { useApp } from "@/providers/app-provider";
 
 type EmployeeResponse = {
   employee: TeamMember & {
@@ -34,11 +36,42 @@ type EmployeeResponse = {
 
 export default function TeamMemberScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { isAdmin } = useApp();
   const query = useQuery({
     queryKey: ["team", "member", String(id)],
     queryFn: () => apiRequest<EmployeeResponse>(`/api/monitor/employees/${id}`),
     enabled: Boolean(id),
   });
+
+  const remove = useMutation({
+    mutationFn: async () => apiRequest(`/api/monitor/employees/${id}`, { method: "DELETE" }),
+    onSuccess: async (result: any) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["team"] }),
+        queryClient.removeQueries({ queryKey: ["team", "member", String(id)] }),
+      ]);
+      const suffix = result?.authDeleteError ? " Sign-in account could not be removed." : "";
+      Alert.alert("Employee deleted", `The employee record was permanently deleted.${suffix}`);
+      router.back();
+    },
+    onError: (error) => {
+      Alert.alert("Could not delete employee", errorMessage(error));
+    },
+  });
+
+  const confirmDelete = () => {
+    const name = query.data?.employee?.name || "this employee";
+    Alert.alert(
+      "Delete employee permanently?",
+      `This will remove ${name} from the database, including related history and sign-in access. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: () => remove.mutate() },
+      ]
+    );
+  };
 
   if (query.isLoading) return <LoadingState label="Loading team member" />;
 
@@ -180,6 +213,25 @@ export default function TeamMemberScreen() {
           </AppText>
         </View>
       </Card>
+
+      {isAdmin ? (
+        <Card className="mt-3 gap-3 p-4">
+          <View>
+            <AppText className="font-semibold text-danger">Danger zone</AppText>
+            <AppText variant="small" className="mt-1">
+              Permanently deletes this employee record from the database, including related history and sign-in access.
+            </AppText>
+          </View>
+          <Button
+            variant="danger"
+            onPress={confirmDelete}
+            loading={remove.isPending}
+            leftIcon={<Trash2 size={16} color="#FB7185" />}
+          >
+            Delete employee permanently
+          </Button>
+        </Card>
+      ) : null}
     </ScreenScroll>
   );
 }

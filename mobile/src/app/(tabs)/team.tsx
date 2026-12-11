@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { ChevronRight, Search, ShieldCheck, ShieldOff, UserRoundPlus, Users } from "lucide-react-native";
+import { ChevronRight, Plus, Search, ShieldCheck, ShieldOff, UserRoundPlus, Users } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -51,8 +51,18 @@ export default function TeamScreen() {
         title="Team"
         subtitle={`${rows.length} shown · ${active} active · ${consented} consented`}
         right={
-          <View className="h-10 w-10 items-center justify-center rounded-2xl bg-brand/12">
-            <Users size={19} color="#7CB4FF" />
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={() => router.push("/team/new" as never)}
+              className="h-10 w-10 items-center justify-center rounded-2xl border border-brand/30 bg-brand/12 active:opacity-80"
+              accessibilityRole="button"
+              accessibilityLabel="Add employee"
+            >
+              <Plus size={19} color="#7CB4FF" />
+            </Pressable>
+            <View className="h-10 w-10 items-center justify-center rounded-2xl bg-brand/12">
+              <Users size={19} color="#7CB4FF" />
+            </View>
           </View>
         }
       />

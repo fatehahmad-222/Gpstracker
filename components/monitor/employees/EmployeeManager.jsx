@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Archive,
-  ArchiveRestore,
   Download,
   ExternalLink,
   KeyRound,
@@ -12,6 +10,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   Upload,
   UserPlus,
   Users,
@@ -51,10 +50,9 @@ export function EmployeeManager() {
     designation_id: "",
     status: "",
     geofencing: "",
-    archived: "",
   });
 
-  const { q: query, department_id: department, designation_id: designation, status, geofencing, archived: showArchived } = filters;
+  const { q: query, department_id: department, designation_id: designation, status, geofencing } = filters;
 
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
@@ -82,18 +80,18 @@ export function EmployeeManager() {
           designation_id: designation,
           status,
           geofencing,
-          include_archived: showArchived ? "1" : "",
-          page_size: 200,
+          include_archived: "1",
+          page_size: 100,
         })}`
       );
       setRows(data.rows || []);
-      setTotal(data.total ?? 0);
+      setTotal(data.total || 0);
     } catch (err) {
       setError(err.message || "Could not load employees");
     } finally {
       setLoading(false);
     }
-  }, [query, department, designation, status, geofencing, showArchived]);
+  }, [query, department, designation, status, geofencing]);
 
   useEffect(() => {
     load();
@@ -119,24 +117,20 @@ export function EmployeeManager() {
     setSearch(query || "");
   }, [query]);
 
-  const archive = useCallback(
+  const removeEmployee = useCallback(
     async (row) => {
-      const restoring = Boolean(row.deleted_at);
       const confirmed = window.confirm(
-        restoring
-          ? `Restore ${row.name}? They will appear in pickers again.`
-          : `Archive ${row.name}?\n\nTheir attendance history is kept, but they will be hidden from lists and pickers.`
+        `Delete ${row.name} permanently?\n\nThis removes the employee record from the database, including related history and sign-in access. This cannot be undone.`
       );
       if (!confirmed) return;
 
       try {
-        await api.delete(`/api/monitor/employees/${row.id}${restoring ? "?restore=1" : ""}`);
-        setNotice({
-          message: restoring ? `${row.name} was restored.` : `${row.name} was archived.`,
-        });
+        const result = await api.delete(`/api/monitor/employees/${row.id}`);
+        const suffix = result?.authDeleteError ? " Sign-in account could not be removed." : "";
+        setNotice({ message: `${row.name} was deleted permanently.${suffix}` });
         load();
       } catch (err) {
-        setNotice({ tone: "warn", message: err.message || "Could not update this employee" });
+        setNotice({ tone: "warn", message: err.message || "Could not delete this employee" });
       }
     },
     [load]
@@ -240,15 +234,12 @@ export function EmployeeManager() {
         accessorKey: "status",
         header: "Status",
         size: 120,
-        cell: ({ row }) =>
-          row.original.is_archived ? (
-            <StatusPill status="inactive" label="Archived" />
-          ) : (
-            <StatusPill
-              status={row.original.status === "active" ? "active" : "inactive"}
-              label={row.original.status === "active" ? "Active" : "Inactive"}
-            />
-          ),
+        cell: ({ row }) => (
+          <StatusPill
+            status={row.original.status === "active" ? "active" : "inactive"}
+            label={row.original.status === "active" ? "Active" : "Inactive"}
+          />
+        ),
       }),
       columnDef({
         id: "actions",
@@ -275,16 +266,16 @@ export function EmployeeManager() {
               icon={Pencil}
             />
             <IconAction
-              label={row.original.is_archived ? `Restore ${row.original.name}` : `Archive ${row.original.name}`}
-              onClick={() => archive(row.original)}
-              icon={row.original.is_archived ? ArchiveRestore : Archive}
-              danger={!row.original.is_archived}
+              label={`Delete ${row.original.name} permanently`}
+              onClick={() => removeEmployee(row.original)}
+              icon={Trash2}
+              danger
             />
           </div>
         ),
       }),
     ],
-    [archive, openEditor, setAccountFor]
+    [removeEmployee, openEditor]
   );
 
   const exportHref = `/api/monitor/employees/export${qs({
@@ -293,11 +284,9 @@ export function EmployeeManager() {
     designation_id: designation,
     status,
     geofencing,
-    include_archived: showArchived ? "1" : "",
   })}`;
 
-  const hasFilters =
-    Boolean(query || department || designation || status || geofencing || showArchived);
+  const hasFilters = Boolean(query || department || designation || status || geofencing);
 
   return (
     <div className="space-y-4">
@@ -408,16 +397,6 @@ export function EmployeeManager() {
               { id: "off", name: "Off" },
             ]}
           />
-
-          <label className="flex h-[34px] cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink-dim">
-            <input
-              type="checkbox"
-              checked={Boolean(showArchived)}
-              onChange={(e) => setParam("archived", e.target.checked ? "1" : "")}
-              className="h-3.5 w-3.5 accent-[rgb(var(--brand))]"
-            />
-            Archived
-          </label>
 
           {hasFilters ? (
             <button

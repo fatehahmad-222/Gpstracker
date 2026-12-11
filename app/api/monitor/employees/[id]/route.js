@@ -1,10 +1,11 @@
 import { requireContext, badRequest } from "@/lib/server/monitorClient";
 import { readJson, validate, dbErrorResponse, writeAudit, ok, notFound } from "@/lib/server/api";
 import { employeeFormSchema } from "@/lib/monitor/validation";
+import { createAdminClient } from "@/lib/supabaseAdmin";
 import {
   EMPLOYEE_SELECT,
   updateEmployee,
-  archiveEmployee,
+  deleteEmployee,
   listEmployeeGeofences,
   withEmployeeLabels,
 } from "@/lib/server/employees";
@@ -108,39 +109,39 @@ export async function PATCH(request, { params }) {
 /**
  * DELETE /api/monitor/employees/[id]
  *
- * Soft-deletes by default. Pass `?restore=1` to bring an archived employee back,
- * which is why this is not a plain row delete: attendance, sessions and events
- * all point at `employees`.
+ * Permanently deletes the employee record from the database. Employee-owned rows
+ * are removed by foreign-key cascades; the linked Supabase Auth user is removed
+ * when present so sign-in access is also gone.
  */
-export async function DELETE(request, { params }) {
+export async function DELETE(_request, { params }) {
   const ctx = await requireContext({ write: true });
   if (ctx.response) return ctx.response;
 
   const { id } = await params;
-  const restore = new URL(request.url).searchParams.get("restore") === "1";
 
   try {
-    const row = await archiveEmployee(ctx.supabase, {
+    const result = await deleteEmployee(ctx.supabase, {
       companyId: ctx.companyId,
       id,
-      deleted: !restore,
+      admin: createAdminClient(),
     });
 
-    if (!row) return notFound("Employee not found");
+    if (!result) return notFound("Employee not found");
+
+    const { employee, authDeleted, authDeleteError } = result;
 
     await writeAudit(ctx.supabase, {
       companyId: ctx.companyId,
       actor: { id: ctx.profile.id, email: ctx.user.email },
-      action: restore ? "restore" : "archive",
+      action: "delete",
       entityType: "employee",
       entityId: id,
-      summary: restore
-        ? `Restored employee ${row.emp_code} (${row.name})`
-        : `Archived employee ${row.emp_code} (${row.name})`,
+      summary: `Deleted employee ${employee.emp_code} (${employee.name})`,
+      meta: { profile_id: employee.profile_id, authDeleted, authDeleteError },
     });
 
-    return ok({ employee: row, restored: restore });
+    return ok({ deleted: true, employee, authDeleted, authDeleteError });
   } catch (error) {
-    return dbErrorResponse(error, restore ? "Could not restore this employee" : "Could not archive this employee");
+    return dbErrorResponse(error, "Could not delete this employee");
   }
 }
